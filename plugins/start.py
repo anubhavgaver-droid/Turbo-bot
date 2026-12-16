@@ -10,7 +10,7 @@ HELP = """ऑडियो या वॉइस नोट भेजें, स्�
 /stats - कितनी फ़ाइलें हुईं
 /id - आपकी Telegram ID
 
-सीमा: 20 MB प्रति फ़ाइल"""
+सीमा: 40 MB प्रति फ़ाइल"""
 
 async def show_help(update, context):
     await update.message.reply_text(HELP)
