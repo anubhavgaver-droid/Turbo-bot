@@ -20,7 +20,7 @@ async def fetch(msg_id: int) -> bytes:
     """Download a private-chat file and return it as a small mono mp3."""
     msg = await client.get_messages(None, ids=msg_id)
     if not msg or not msg.file:
-        raise RuntimeError("फ़ाइल नहीं मिली, दोबारा भेजें।")
+        raise RuntimeError("file not found, please send again.")
     with tempfile.TemporaryDirectory() as tmp:
         src = await msg.download_media(file=os.path.join(tmp, "input"))
         out = os.path.join(tmp, "out.mp3")
@@ -28,8 +28,8 @@ async def fetch(msg_id: int) -> bytes:
                "-ac", "1", "-ar", "16000", "-b:a", "32k", out]
         done = await asyncio.to_thread(subprocess.run, cmd, capture_output=True)
         if done.returncode:
-            raise RuntimeError("ऑडियो कन्वर्ट नहीं हो पाया।")
+            raise RuntimeError("could not convert this audio.")
         if os.path.getsize(out) > 25 * 1024 * 1024:
-            raise RuntimeError("ऑडियो बहुत लंबा है, टुकड़ों में भेजें।")
+            raise RuntimeError("audio is too long, send it in parts.")
         with open(out, "rb") as f:
             return f.read()

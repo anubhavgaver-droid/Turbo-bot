@@ -11,7 +11,7 @@ async def transcribe(data: bytes, name: str, lang: str | None) -> str:
             headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
             data=form, files={"file": (name, data)})
     if r.status_code == 429:
-        raise RuntimeError("फ्री लिमिट पूरी हो गई, थोड़ी देर बाद भेजें।")
+        raise RuntimeError("free limit reached, try again later.")
     if r.is_error:
         raise RuntimeError(f"Groq error {r.status_code}: {r.text[:200]}")
     body = r.json()
