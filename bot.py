@@ -2,12 +2,14 @@ import hashlib, logging, os
 from telegram.ext import Application
 from config import BOT_TOKEN
 from plugins import register_all
+import bigfile
 
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # keeps the token out of logs
 
 def main():
-    app = Application.builder().token(BOT_TOKEN).concurrent_updates(8).build()
+    app = (Application.builder().token(BOT_TOKEN).concurrent_updates(8)
+           .post_init(bigfile.start).post_shutdown(bigfile.stop).build())
     register_all(app)
     url = os.getenv("RENDER_EXTERNAL_URL")
     if url:  # Render: webhook wakes the sleeping free service

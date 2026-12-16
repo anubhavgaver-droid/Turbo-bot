@@ -1,0 +1,35 @@
+"""MTProto download (Bot API stops at 20 MB) + ffmpeg compression."""
+import asyncio, os, subprocess, tempfile
+import imageio_ffmpeg
+from telethon import TelegramClient
+from telethon.sessions import MemorySession
+from config import API_ID, API_HASH, BOT_TOKEN
+
+client = None
+
+async def start(app):
+    global client
+    client = TelegramClient(MemorySession(), API_ID, API_HASH, receive_updates=False)
+    await client.start(bot_token=BOT_TOKEN)
+
+async def stop(app):
+    if client:
+        await client.disconnect()
+
+async def fetch(msg_id: int) -> bytes:
+    """Download a private-chat file and return it as a small mono mp3."""
+    msg = await client.get_messages(None, ids=msg_id)
+    if not msg or not msg.file:
+        raise RuntimeError("फ़ाइल नहीं मिली, दोबारा भेजें।")
+    with tempfile.TemporaryDirectory() as tmp:
+        src = await msg.download_media(file=os.path.join(tmp, "input"))
+        out = os.path.join(tmp, "out.mp3")
+        cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", src, "-vn",
+               "-ac", "1", "-ar", "16000", "-b:a", "32k", out]
+        done = await asyncio.to_thread(subprocess.run, cmd, capture_output=True)
+        if done.returncode:
+            raise RuntimeError("ऑडियो कन्वर्ट नहीं हो पाया।")
+        if os.path.getsize(out) > 25 * 1024 * 1024:
+            raise RuntimeError("ऑडियो बहुत लंबा है, टुकड़ों में भेजें।")
+        with open(out, "rb") as f:
+            return f.read()

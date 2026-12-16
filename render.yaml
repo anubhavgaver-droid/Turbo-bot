@@ -14,5 +14,9 @@ services:
         sync: false
       - key: MONGO_URI
         sync: false
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
       - key: ALLOWED_USERS
         sync: false
