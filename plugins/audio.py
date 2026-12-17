@@ -13,19 +13,19 @@ async def process(update, context, item):
     bar = Progress(context.bot, chat)
     await bar.start()
     try:
-        bar.stage("downloading your file", 10)
+        bar.stage("downloading your file", 5, 20)
         name = item["name"]
         if item.get("big"):
-            data, name = await bigfile.fetch(msg_id), "audio.mp3"
+            data, name = await bigfile.fetch(msg_id, item["name"], bar)
         else:
             tg_file = await context.bot.get_file(item["file_id"])
             data = bytes(await tg_file.download_as_bytearray())
         user = await db.get(uid)
-        bar.stage("listening to your story", 30)
+        bar.stage("listening to your story", 60, 90)
         text = await transcribe(data, name, user.get("lang"))
         if not text.strip():
             raise RuntimeError("no speech found in this audio.")
-        bar.stage("sending your file", 90)
+        bar.stage("sending your file", 95)
         out = io.BytesIO(text.encode("utf-8-sig"))
         await context.bot.send_document(
             chat, out, filename=f"{Path(item['name']).stem}_{msg_id}.txt",
@@ -68,4 +68,4 @@ async def on_audio(update, context):
 def register(app, allowed):
     kinds = (filters.VOICE | filters.AUDIO | filters.VIDEO | filters.VIDEO_NOTE
              | filters.Document.AUDIO | filters.Document.VIDEO)
-    app.add_handler(MessageHandler(kinds & allowed, on_audio))
+    app.add_handler(MessageHandler(kinds & allowed & filters.UpdateType.MESSAGE, on_audio))

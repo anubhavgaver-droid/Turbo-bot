@@ -1,9 +1,6 @@
-from telegram.ext import filters
-from config import ALLOWED_USERS
-from . import start, settings, batch, audio
-
-allowed = filters.User(user_id=ALLOWED_USERS) if ALLOWED_USERS else filters.ALL
+from access import allowed
+from . import start, settings, batch, audio, admin, forward
 
 def register_all(app):
-    for plugin in (start, settings, batch, audio):
+    for plugin in (start, settings, batch, audio, admin, forward):
         plugin.register(app, allowed)
