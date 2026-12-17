@@ -1,7 +1,7 @@
 """MTProto download (Bot API stops at 20 MB) + ffmpeg compression."""
 import asyncio, os, subprocess, tempfile
 import imageio_ffmpeg
-from telethon import TelegramClient
+from telethon import TelegramClient, types
 from telethon.sessions import MemorySession
 from config import API_ID, API_HASH, BOT_TOKEN
 
@@ -16,11 +16,19 @@ async def stop(app):
     if client:
         await client.disconnect()
 
+async def channel_message(src, msg_id):
+    """src: '@name' or -100... id. The bot must be admin of a private channel."""
+    peer = src if isinstance(src, str) else types.InputPeerChannel(int(str(src)[4:]), 0)
+    return await client.get_messages(peer, ids=msg_id)
+
 async def fetch(msg_id: int, name: str, bar):
     """Download a private-chat file; compress only if Groq cannot take it (25 MB)."""
     msg = await client.get_messages(None, ids=msg_id)
     if not msg or not msg.file:
         raise RuntimeError("file not found, please send again.")
+    return await load(msg, name, bar)
+
+async def load(msg, name, bar):
     with tempfile.TemporaryDirectory() as tmp:
         def progress(got, total):
             bar.stage("downloading your file", 5 + got * 45 // total)
