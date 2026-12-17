@@ -16,20 +16,27 @@ async def stop(app):
     if client:
         await client.disconnect()
 
-async def fetch(msg_id: int) -> bytes:
-    """Download a private-chat file and return it as a small mono mp3."""
+async def fetch(msg_id: int, name: str, bar):
+    """Download a private-chat file; compress only if Groq cannot take it (25 MB)."""
     msg = await client.get_messages(None, ids=msg_id)
     if not msg or not msg.file:
         raise RuntimeError("file not found, please send again.")
     with tempfile.TemporaryDirectory() as tmp:
-        src = await msg.download_media(file=os.path.join(tmp, "input"))
+        def progress(got, total):
+            bar.stage("downloading your file", 5 + got * 45 // total)
+
+        src = await msg.download_media(file=os.path.join(tmp, "input"), progress_callback=progress)
+        if os.path.getsize(src) <= 24 * 1024 * 1024:
+            with open(src, "rb") as f:
+                return f.read(), name
+        bar.stage("compressing audio", 50, 60)
         out = os.path.join(tmp, "out.mp3")
         cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-i", src, "-vn",
-               "-ac", "1", "-ar", "16000", "-b:a", "32k", out]
+               "-ac", "1", "-ar", "16000", "-b:a", "32k", "-compression_level", "9", out]
         done = await asyncio.to_thread(subprocess.run, cmd, capture_output=True)
         if done.returncode:
             raise RuntimeError("could not convert this audio.")
         if os.path.getsize(out) > 25 * 1024 * 1024:
             raise RuntimeError("audio is too long, send it in parts.")
         with open(out, "rb") as f:
-            return f.read()
+            return f.read(), "audio.mp3"

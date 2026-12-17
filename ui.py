@@ -5,8 +5,8 @@ CAPS = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ᴀʙᴄᴅᴇꜰɢʜɪᴊ�
 
 def sc(text: str) -> str:
     """Small caps, leaving /commands and @usernames clickable."""
-    return "".join(p if p.startswith(("/", "@")) else p.lower().translate(CAPS)
-                   for p in re.split(r"([/@]\w+)", text))
+    return "".join(p if p.startswith(("/", "@", "http")) else p.lower().translate(CAPS)
+                   for p in re.split(r"(https?://\S+|[/@]\w+)", text))
 
 async def delete(bot, chat, *ids):
     for i in ids:
@@ -17,6 +17,7 @@ async def delete(bot, chat, *ids):
 class Progress:
     def __init__(self, bot, chat):
         self.bot, self.chat, self.pct, self.label = bot, chat, 0, "starting"
+        self.cap = 0
 
     async def start(self):
         self.msg = await self.bot.send_message(self.chat, self.text())
@@ -26,15 +27,16 @@ class Progress:
         n = self.pct // 10
         return f"{sc(self.label)}\n{'▰' * n}{'▱' * (10 - n)} {self.pct}%"
 
-    def stage(self, label, pct):
-        self.label, self.pct = label, max(pct, self.pct)
+    def stage(self, label, pct, cap=None):
+        """cap: how far the bar may creep while this stage has no real progress."""
+        self.label, self.pct, self.cap = label, max(pct, self.pct), cap or pct
 
     async def animate(self):
         last = ""
         while True:
             await asyncio.sleep(2)
-            if 30 <= self.pct < 90:  # Groq reports no progress, so this is an estimate
-                self.pct += 5
+            if self.pct < self.cap:  # estimate
+                self.pct += max(1, (self.cap - self.pct) // 8)
             if self.text() != last:
                 last = self.text()
                 with suppress(Exception):

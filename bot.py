@@ -2,10 +2,11 @@ import hashlib, logging, os
 from telegram.ext import Application
 from config import BOT_TOKEN
 from plugins import register_all
-import bigfile
+import access, bigfile
 from plugins.start import set_menus
 
 async def on_start(app):
+    await access.load()
     await bigfile.start(app)
     await set_menus(app.bot)
 
