@@ -10,8 +10,8 @@ START = [("start", "start the bot")]
 ALL = START + [("help", "how to use"), ("batch", "collect up to 10 files"), ("done", "process batch"),
                ("cancel", "single mode"), ("lang", "set language: hi, en, auto"),
                ("keep", "keep or delete your audio"), ("stats", "files done"),
-               ("ping", "check bot"), ("id", "your telegram id"), ("guide", "channel copy guide"),
-               ("setchat", "set target channel"), ("cbatch", "copy first to last link"), ("stop", "stop copy")]
+               ("ping", "check bot"), ("id", "your telegram id"), ("guide", "channel guide"),
+               ("setchat", "set target channel"), ("cbatch", "channel audio to scripts"), ("stop", "stop channel job")]
 OWNER = ALL + [("add", "allow a user or group"), ("remove", "remove access"), ("users", "allowed list")]
 BUTTON = InlineKeyboardMarkup([[InlineKeyboardButton(sc("developer"), url="https://t.me/kcxry")]])
 
