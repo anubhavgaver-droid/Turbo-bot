@@ -1,12 +1,12 @@
 import asyncio, io, logging, re
 from pathlib import Path
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.error import TelegramError
+from telegram.error import RetryAfter, TelegramError
 from telegram.ext import CommandHandler, CallbackQueryHandler
 import bigfile, db
-from config import MAX_BYTES
+from config import MAX_BYTES, BOT_API_BYTES
 from transcriber import transcribe
-from ui import sc, Progress
+from ui import sc, delete, Progress
 
 LINK = re.compile(r"t\.me/(c/)?(\w+)/(?:\d+/)?(\d+)")
 MAX = 500
@@ -78,16 +78,31 @@ class Quiet:
     def stage(self, *args):
         pass
 
-async def script(bot, target, src, msg_id):
-    """True = script sent, False = not usable audio."""
-    msg = await bigfile.channel_message(src, msg_id)
-    if not msg or msg.noforwards or not (msg.voice or msg.audio or msg.video):
-        return False
-    if msg.file.size > MAX_BYTES:
-        return False
-    name = msg.file.name or f"audio{msg.file.ext}"
-    name = name.replace(".oga", ".ogg").replace(".opus", ".ogg")
-    data, send_name = await bigfile.load(msg, name, Quiet())
+async def flood(call):
+    """Run a Telegram call, waiting out rate limits."""
+    for _ in range(5):
+        try:
+            return await call()
+        except RetryAfter as e:
+            await asyncio.sleep(e.retry_after + 1)
+    return await call()
+
+async def script(bot, uid, target, src, msg_id):
+    """Forward to the requester's chat to read the file, then remove that copy."""
+    msg = await flood(lambda: bot.forward_message(uid, src, msg_id, disable_notification=True))
+    try:
+        media = msg.voice or msg.audio or msg.video
+        if not media or (media.file_size or 0) > MAX_BYTES:
+            return False
+        name = getattr(media, "file_name", None) or ("video.mp4" if msg.video else "voice.ogg")
+        name = name.replace(".oga", ".ogg").replace(".opus", ".ogg")
+        if (media.file_size or 0) > BOT_API_BYTES:
+            data, send_name = await bigfile.fetch(msg.message_id, name, Quiet())
+        else:
+            file = await bot.get_file(media.file_id)
+            data, send_name = bytes(await file.download_as_bytearray()), name
+    finally:
+        await delete(bot, uid, msg.message_id)
     for attempt in range(7):
         try:
             text = await transcribe(data, send_name, None)
@@ -98,12 +113,13 @@ async def script(bot, target, src, msg_id):
             await asyncio.sleep(600)
     if not text.strip():
         return False
-    await bot.send_document(target, io.BytesIO(text.encode("utf-8-sig")),
-                            filename=f"{Path(name).stem}_{msg_id}.txt")
+    await flood(lambda: bot.send_document(target, text.encode("utf-8-sig"),
+                                          filename=f"{Path(name).stem}_{msg_id}.txt"))
     return True
 
 async def copy(bot, chat, uid, src, target, a, b):
     bar, done, skipped, total = Progress(bot, chat), 0, 0, b - a + 1
+    errors, reason = 0, ""
     try:
         await bar.start()
         for n, msg_id in enumerate(range(a, b + 1), 1):
@@ -111,18 +127,26 @@ async def copy(bot, chat, uid, src, target, a, b):
                 break
             bar.stage(f"listening {n}/{total}", (n - 1) * 100 // total)
             try:
-                if await script(bot, target, src, msg_id):
+                if await script(bot, uid, target, src, msg_id):
                     done += 1
-                    await asyncio.sleep(3)
                 else:
                     skipped += 1
-            except Exception:
+                errors = 0
+            except Exception as e:
                 logging.exception("channel item %s failed", msg_id)
                 skipped += 1
+                if "not found" not in str(e).lower():  # deleted posts are normal
+                    errors, reason = errors + 1, str(e)[:200]
+                if errors == 5:  # same trouble repeatedly: stop and say why
+                    break
+            await asyncio.sleep(3)
     finally:
         RUNNING.pop(uid, None)
         await bar.close()
-        await bot.send_message(chat, sc(f"finished. scripts: {done}, skipped: {skipped}"))
+        note = sc(f"finished. scripts: {done}, skipped: {skipped}")
+        if errors == 5:
+            note += sc("\nstopped after 5 errors in a row: ") + reason
+        await bot.send_message(chat, note)
 
 async def stop(update, context):
     if update.effective_user.id in RUNNING:
